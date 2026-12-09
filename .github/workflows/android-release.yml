@@ -6,12 +6,12 @@ on:
       version:
         description: 'Versao (ex.: 1.0.0, sem v)'
         required: true
-        default: '1.0.1'
+        default: '1.1.0'
         type: string
       description:
         description: 'Descricao da release / changelog'
         required: true
-        default: 'Corrige compatibilidade com Android ARM de 32 e 64 bits.'
+        default: 'Codigo de extracao alfanumerico personalizado, campo oculto com opcao de visualizar e APK universal ARM32/ARM64.'
         type: string
       signing:
         description: 'Tipo de APK (release exige secrets de assinatura)'
@@ -76,6 +76,9 @@ jobs:
           [[ -f "$source_dir/scripts/android-prepare.cjs" ]]
           echo "dir=$source_dir" >> "$GITHUB_OUTPUT"
           echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
+
+      - name: Aplicar codigo de extracao personalizado
+        run: python3 "$GITHUB_WORKSPACE/patches/custom-extraction-code.py" "${{ steps.source.outputs.dir }}"
 
       - name: Configurar Node.js
         uses: actions/setup-node@v4
