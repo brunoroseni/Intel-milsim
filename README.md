@@ -232,6 +232,10 @@ npm run preview
 
 Consulte o [guia de compilação](docs/BUILD.md) para os requisitos do Android.
 
+## Site oficial do projeto
+
+A pasta `landing/` contém a página de apresentação independente do aplicativo, com navegação SPA em JavaScript e consulta à release pública mais recente. O workflow `INTEL - GitHub Pages` publica exclusivamente essa pasta. Para a primeira publicação, configure **Settings → Pages → Source → GitHub Actions**. O site utiliza links diretos do GitHub Releases para o APK universal e não interfere na compilação Android.
+
 ## Download e instalação
 
 As versões compiladas são disponibilizadas na seção [Releases](https://github.com/brunoroseni/Intel-milsim/releases) deste repositório.
