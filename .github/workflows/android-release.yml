@@ -1,0 +1,216 @@
+name: INTEL - Android APK Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versao (ex.: 1.0.0, sem v)'
+        required: true
+        default: '1.0.0'
+        type: string
+      description:
+        description: 'Descricao da release / changelog'
+        required: true
+        default: 'Primeira versao do INTEL Tactical Data Terminal.'
+        type: string
+      signing:
+        description: 'Tipo de APK (release exige secrets de assinatura)'
+        type: choice
+        required: true
+        default: debug
+        options:
+          - debug
+          - release
+
+permissions:
+  contents: write
+
+concurrency:
+  group: intel-android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ inputs.version }}
+      DESCRIPTION: ${{ inputs.description }}
+      SIGNING: ${{ inputs.signing }}
+      CI: 'true'
+      NDK_VERSION: '28.2.13676358'
+      BUILD_TOOLS: '36.0.0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validar versao e preparar fontes
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Use uma versao numerica X.Y.Z.' >&2; exit 1
+          fi
+          IFS=. read -r major minor patch <<< "$VERSION"
+          if (( ${#major} > 4 || ${#minor} > 3 || ${#patch} > 3 )); then exit 1; fi
+          code=$((major * 1000000 + minor * 1000 + patch))
+          if (( code < 1 || code > 2100000000 )); then exit 1; fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "A tag v$VERSION ja existe. Escolha outra versao." >&2; exit 1
+          else
+            rc=$?; if [[ "$rc" != 2 ]]; then exit "$rc"; fi
+          fi
+          if [[ -f package.json && -f src-tauri/tauri.conf.json ]]; then
+            source_dir="$GITHUB_WORKSPACE"
+          elif [[ -f INTEL/package.json && -f INTEL/src-tauri/tauri.conf.json ]]; then
+            source_dir="$GITHUB_WORKSPACE/INTEL"
+          else
+            archive="$GITHUB_WORKSPACE/INTEL-v1.0.0-Tauri2.zip"
+            [[ -f "$archive" ]] || { echo 'Envie o ZIP original ou o projeto extraido.' >&2; exit 1; }
+            unzip -q "$archive" -d "$RUNNER_TEMP/intel-source"
+            source_dir="$RUNNER_TEMP/intel-source/INTEL"
+          fi
+          [[ -f "$source_dir/scripts/android-prepare.cjs" ]]
+          echo "dir=$source_dir" >> "$GITHUB_OUTPUT"
+          echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Configurar Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android
+
+      - name: Configurar Android SDK e NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          [[ -n "$SDK" ]]
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "$SDK/build-tools/$BUILD_TOOLS" >> "$GITHUB_PATH"
+
+      - name: Aplicar versao ao aplicativo
+        working-directory: ${{ steps.source.outputs.dir }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          version = os.environ['VERSION']
+          for file in ['package.json', 'src-tauri/tauri.conf.json']:
+              p = Path(file)
+              d = json.loads(p.read_text())
+              d['version'] = version
+              if file.endswith('tauri.conf.json'):
+                  d['bundle']['android']['versionCode'] = int(os.environ['VERSION_CODE'])
+              p.write_text(json.dumps(d, indent=2) + '\n')
+          p = Path('src-tauri/Cargo.toml')
+          p.write_text(re.sub(r'(?m)^version\s*=\s*"[^"]+"', f'version = "{version}"', p.read_text(), count=1))
+          p = Path('web/index.html')
+          p.write_text(re.sub(r'(id="footerText">)V\.[^<]+', lambda m: m[1] + 'V.' + version, p.read_text()))
+          PY
+
+      - name: Instalar dependencias e testar
+        working-directory: ${{ steps.source.outputs.dir }}
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+
+      - name: Inicializar Android e aplicar personalizacoes
+        working-directory: ${{ steps.source.outputs.dir }}
+        run: |
+          if [[ ! -f src-tauri/gen/android/app/build.gradle.kts ]]; then
+            npm run tauri -- android init --ci --skip-targets-install
+          fi
+          node scripts/android-prepare.cjs
+
+      - name: Compilar APK ARM64
+        working-directory: ${{ steps.source.outputs.dir }}
+        run: |
+          if [[ "$SIGNING" == debug ]]; then
+            npm run tauri -- android build --ci --debug --apk --target aarch64
+          else
+            npm run tauri -- android build --ci --apk --target aarch64
+          fi
+
+      - name: Preparar e verificar APK
+        working-directory: ${{ steps.source.outputs.dir }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mode="$SIGNING"
+          mapfile -t apks < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name "*.apk" | grep "/$mode/" | sort)
+          if [[ ${#apks[@]} != 1 ]]; then
+            printf 'Esperava um APK; encontrados: %s\n' "${apks[*]}" >&2; exit 1
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          name="INTEL-v$VERSION-android-arm64-$mode.apk"
+          out="$GITHUB_WORKSPACE/dist/$name"
+          if [[ "$mode" == release ]]; then
+            : "${KEYSTORE_BASE64:?Secret ANDROID_KEYSTORE_BASE64 ausente}"
+            : "${KEYSTORE_PASSWORD:?Secret ANDROID_KEYSTORE_PASSWORD ausente}"
+            : "${KEY_ALIAS:?Secret ANDROID_KEY_ALIAS ausente}"
+            : "${KEY_PASSWORD:?Secret ANDROID_KEY_PASSWORD ausente}"
+            umask 077
+            key="$RUNNER_TEMP/intel-signing.jks"
+            trap 'rm -f "$key"' EXIT
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+            zipalign -P 16 -f 4 "${apks[0]}" "$RUNNER_TEMP/intel-aligned.apk"
+            apksigner sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$out" "$RUNNER_TEMP/intel-aligned.apk"
+          else
+            cp "${apks[0]}" "$out"
+          fi
+          apksigner verify --verbose "$out"
+          aapt dump badging "$out" > "$RUNNER_TEMP/intel-badging.txt"
+          grep -F "versionName='$VERSION'" "$RUNNER_TEMP/intel-badging.txt"
+          grep -F "versionCode='$VERSION_CODE'" "$RUNNER_TEMP/intel-badging.txt"
+          grep -F "'arm64-v8a'" "$RUNNER_TEMP/intel-badging.txt"
+          cd "$GITHUB_WORKSPACE/dist"
+          sha256sum "$name" > SHA256SUMS.txt
+
+      - name: Publicar GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="INTEL-v$VERSION-android-arm64-$SIGNING.apk"
+          notes="$RUNNER_TEMP/intel-release.md"
+          {
+            printf '## INTEL v%s\n\n%s\n\n' "$VERSION" "$DESCRIPTION"
+            printf '### Download\n- APK Android ARM64 (Android 7.0 ou superior).\n- Arquivo: `%s`\n- Tipo de compilacao: `%s`\n- SHA-256: consulte `SHA256SUMS.txt`.\n\n' "$name" "$SIGNING"
+            if [[ "$SIGNING" == debug ]]; then
+              printf '**Build de testes:** assinatura de debug temporaria. Atualizacoes podem exigir desinstalacao, apagando os dados locais.\n'
+            fi
+            printf '\nOs testes unitarios passaram; a validacao em aparelho deve ser feita separadamente.\n'
+          } > "$notes"
+          gh release create "v$VERSION" "dist/$name" dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "INTEL v$VERSION" --notes-file "$notes" --draft
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false
