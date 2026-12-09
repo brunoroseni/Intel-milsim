@@ -58,10 +58,20 @@ jobs:
           if (( ${#major} > 4 || ${#minor} > 3 || ${#patch} > 3 )); then exit 1; fi
           code=$((major * 1000000 + minor * 1000 + patch))
           if (( code < 1 || code > 2100000000 )); then exit 1; fi
-          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
-            echo "A tag v$VERSION ja existe. Escolha outra versao." >&2; exit 1
-          else
-            rc=$?; if [[ "$rc" != 2 ]]; then exit "$rc"; fi
+          # Reserve the exact source commit while it is still the branch tip.
+          # A retry may reuse the same tag, but never move it or overwrite a public release.
+          tag="v$VERSION"
+          existing=$(git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}")
+          if [[ -n "$existing" ]]; then
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            [[ "$(git rev-parse "$tag^{commit}")" == "$GITHUB_SHA" ]] || { echo "::error::Tag $tag aponta para outro commit. Nao sera movida."; exit 1; }
+          fi
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .draft")
+          if grep -qx false <<< "$releases"; then
+            echo "::error::Release $tag ja publicada."; exit 1
+          fi
+          if [[ -z "$existing" ]]; then
+            git push origin "$GITHUB_SHA:refs/tags/$tag"
           fi
           source_dir="$GITHUB_WORKSPACE"
           [[ -f "$source_dir/package.json" && -f "$source_dir/src-tauri/tauri.conf.json" ]]
@@ -212,6 +222,14 @@ jobs:
           cd "$GITHUB_WORKSPACE/dist"
           sha256sum "$name" > SHA256SUMS.txt
 
+      - name: Guardar APK verificado
+        uses: actions/upload-artifact@v4
+        with:
+          name: INTEL-v${{ inputs.version }}-android-universal-${{ inputs.signing }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Publicar GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -228,5 +246,16 @@ jobs:
             fi
             printf '\nOs testes unitarios, a verificacao de assets e os testes de interface em Chromium passaram; a validacao em aparelho deve ser feita separadamente.\n'
           } > "$notes"
-          gh release create "v$VERSION" "dist/$name" dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "INTEL v$VERSION" --notes-file "$notes" --draft
-          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false
+          tag="v$VERSION"
+          git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+          [[ "$(git rev-parse "$tag^{commit}")" == "$GITHUB_SHA" ]] || { echo "::error::Tag incorreta."; exit 1; }
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .draft")
+          if grep -qx false <<< "$releases"; then
+            echo "::error::Release ja publicada; nao sera sobrescrita."; exit 1
+          elif grep -qx true <<< "$releases"; then
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --title "INTEL v$VERSION" --notes-file "$notes"
+          else
+            gh release create "$tag" --verify-tag --repo "$GITHUB_REPOSITORY" --title "INTEL v$VERSION" --notes-file "$notes" --draft
+          fi
+          gh release upload "$tag" "dist/$name" dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
