@@ -1,6 +1,6 @@
 """Run against npm run preview; CI installs Chromium via Playwright."""
 from playwright.sync_api import sync_playwright, expect
-import os
+import os, hashlib, json
 URL=os.environ.get('INTEL_URL','http://localhost:4173')
 PIN='12345678'
 with sync_playwright() as p:
@@ -34,7 +34,26 @@ with sync_playwright() as p:
     for i,t in enumerate([2,3,4,5]):page.locator('#stage'+str(i)).fill(str(t))
     expect(page.locator('#stageTotal')).to_have_text('Duração total: 00:14');category('activation');page.locator('#activation').select_option('instant');category('limits');page.locator('#limitEnabled').uncheck();category('events');page.locator('#random').check();page.locator('#intensity').select_option('custom');page.locator('#customCount').fill('0');save();page.locator('#openGame').click();btn.click();expect(page.locator('#stageLabel')).to_contain_text('Etapa 1/4');expect(page.locator('#stageLabel')).to_contain_text('Etapa 2/4',timeout=5000);expect(page.locator('#complete')).to_be_visible(timeout=18000);exit_game();settings();page.locator('#openHistory').click();expect(page.locator('#historyList summary').first).to_contain_text('CONCLUÍDA');assert not errors,errors
     # Legacy password migration, preserving history and settings.
-    old=browser.new_context(viewport={'width':360,'height':720});legacy=old.new_page();legacy.goto(URL);legacy.evaluate('''async()=>{const salt='0123456789abcdef0123456789abcdef';const k=await crypto.subtle.importKey('raw',new TextEncoder().encode('old-password'),'PBKDF2',false,['deriveBits']);const bytes=Uint8Array.from(salt.match(/../g),x=>parseInt(x,16));const hash=Array.from(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:bytes,iterations:210000},k,256)),b=>b.toString(16).padStart(2,'0')).join('');localStorage.setItem('intel-terminal-v1',JSON.stringify({version:1,settings:{seconds:150,auth:{salt,hash}},session:null,history:[{id:'preserved'}]}))}''');legacy.reload();legacy.locator('#openSettings').click();legacy.locator('#modalPassword').fill('old-password');legacy.locator('#modalConfirm').click();expect(legacy.locator('#keypad')).to_be_visible();
+    # Seed a genuine legacy installation before application scripts run.
+    # Writing to localStorage after init and reloading lets the old page's
+    # visibilitychange save overwrite the fixture with its in-memory state.
+    old=browser.new_context(viewport={'width':360,'height':720})
+    salt='0123456789abcdef0123456789abcdef'
+    digest=hashlib.pbkdf2_hmac('sha256',b'old-password',bytes.fromhex(salt),210000,32).hex()
+    fixture=json.dumps({'version':1,'settings':{'seconds':150,'auth':{'salt':salt,'hash':digest}},'session':None,'history':[{'id':'preserved'}]})
+    old.add_init_script(script="if (!localStorage.getItem('intel-terminal-v1')) localStorage.setItem('intel-terminal-v1',"+json.dumps(fixture)+");")
+    legacy=old.new_page()
+    legacy_errors=[]
+    legacy.on('pageerror',lambda e:legacy_errors.append(str(e)))
+    legacy.goto(URL)
+    expect(legacy.locator('#modal')).not_to_be_visible()
+    assert legacy.evaluate("JSON.parse(localStorage.getItem('intel-terminal-v1')).settings.auth.hash")==digest
+    legacy.locator('#openSettings').click()
+    expect(legacy.locator('#modalPassword')).to_be_editable()
+    legacy.locator('#modalPassword').fill('old-password')
+    legacy.locator('#modalConfirm').click()
+    expect(legacy.locator('#keypad')).to_be_visible()
+    expect(legacy.locator('#modalTitle')).to_have_text('CRIAR SENHA ADM')
     for n in PIN:legacy.locator(f'#keypad [data-key="{n}"]').click()
-    legacy.locator('#keypad [data-key="enter"]').click();expect(legacy.locator('#settings')).to_be_visible();assert legacy.evaluate("JSON.parse(localStorage.getItem('intel-terminal-v1')).history[0].id")=='preserved';assert legacy.evaluate("JSON.parse(localStorage.getItem('intel-terminal-v1')).settings.auth.format")=='pin-v1';browser.close()
+    legacy.locator('#keypad [data-key="enter"]').click();expect(legacy.locator('#settings')).to_be_visible();assert legacy.evaluate("JSON.parse(localStorage.getItem('intel-terminal-v1')).history[0].id")=='preserved';assert legacy.evaluate("JSON.parse(localStorage.getItem('intel-terminal-v1')).settings.auth.format")=='pin-v1';assert legacy.evaluate("JSON.parse(localStorage.getItem('intel-terminal-v1')).settings.seconds")==150;assert not legacy_errors,legacy_errors;browser.close()
     print('PASS: keypad, hold, cancellation, lockout persistence, recovery, limits, stages, history, legacy migration')
