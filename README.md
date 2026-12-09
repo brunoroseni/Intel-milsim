@@ -30,6 +30,10 @@ O projeto foi concebido a partir de cinco princípios fundamentais:
 - **Flexibilidade:** possibilitar a personalização dos parâmetros de cada missão.
 - **Acessibilidade:** buscar compatibilidade com dispositivos Android, inclusive aparelhos mais antigos e de baixo desempenho.
 
+## Versão 1.3.1
+
+Correção do cálculo de tempo em fronteiras fracionárias de eventos e etapas. O motor consome intervalos relativos e fixa o progresso exatamente nas fronteiras alcançadas. Perdas de progresso configuradas continuam podendo exigir a repetição de uma etapa. O cronômetro principal representa o tempo total de transferência restante; o indicador de etapa mostra seu tempo restante.
+
 ## Versão 1.3.0
 
 - Ativação instantânea, por pressão contínua (padrão de 10 s, configurável) ou PIN.
@@ -43,7 +47,7 @@ O projeto foi concebido a partir de cinco princípios fundamentais:
 - Nove menus administrativos expansíveis; locuções de rádio atualizadas, totalizando 21 arquivos.
 - Ícone e splash screen Android personalizados, com fundo escuro.
 
-A release é manual, pelo workflow Android APK Release, que já apresenta versão 1.3.0 e descrição preenchidas. Os testes de navegador e a verificação dos assets antecedem o build.
+A release é manual, pelo workflow Android APK Release, que apresenta a versão atual e a descrição preenchidas. Os testes de navegador e a verificação dos assets antecedem o build.
 
 ## Funcionalidades
 

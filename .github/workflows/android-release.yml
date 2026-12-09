@@ -6,12 +6,12 @@ on:
       version:
         description: 'Versao (ex.: 1.0.0, sem v)'
         required: true
-        default: '1.3.0'
+        default: '1.3.1'
         type: string
       description:
         description: 'Descricao da release / changelog'
         required: true
-        default: 'INTEL 1.3.0: ativacao instantanea, por pressao continua ou PIN; teclado numerico proprio e senha ADM de 8 a 32 digitos; bloqueios por tentativas; interrupcao configuravel, perda de progresso, recuperacao e limites opcionais; extracao em etapas; eventos personalizaveis; menus administrativos colapsaveis; 21 locucoes de radio; icone e splash screen personalizados.'
+        default: 'INTEL 1.3.1: correção do cronômetro e sincronização de etapas e eventos; cálculo por intervalos relativos, sem travamentos por arredondamento; testes de regressão e clareza dos indicadores de progresso.'
         type: string
       signing:
         description: 'Tipo de APK (release exige secrets de assinatura)'
