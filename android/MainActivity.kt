@@ -16,6 +16,7 @@ import org.json.JSONObject
 class MainActivity : TauriActivity() {
     private var terminal: WebView? = null
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.IntelAppTheme)
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -24,6 +25,7 @@ class MainActivity : TauriActivity() {
     override fun onWebViewCreate(webView: WebView) {
         super.onWebViewCreate(webView)
         terminal = webView
+        webView.setBackgroundColor(android.graphics.Color.rgb(16, 21, 16))
         webView.settings.setSupportZoom(false)
         webView.settings.builtInZoomControls = false
         webView.settings.displayZoomControls = false

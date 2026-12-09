@@ -30,6 +30,21 @@ O projeto foi concebido a partir de cinco princípios fundamentais:
 - **Flexibilidade:** possibilitar a personalização dos parâmetros de cada missão.
 - **Acessibilidade:** buscar compatibilidade com dispositivos Android, inclusive aparelhos mais antigos e de baixo desempenho.
 
+## Versão 1.3.0
+
+- Ativação instantânea, por pressão contínua (padrão de 10 s, configurável) ou PIN.
+- Teclado numérico integrado para PINs e senha ADM, com autenticação migrada de versões anteriores.
+- Bloqueios temporários persistentes e tentativas configuráveis para ativação e interrupção.
+- Interrupção por confirmação, pressão contínua, PIN ou administração.
+- Políticas de perda total, parcial ou preservação do progresso.
+- Recuperação configurável, desativada por padrão, e limite de tentativas opcional, também desativado por padrão.
+- Extração em quatro etapas opcionais, com duração individual configurável.
+- Eventos aleatórios personalizáveis: quantidade, tipos, duração, perda e velocidade.
+- Nove menus administrativos expansíveis; locuções de rádio atualizadas, totalizando 21 arquivos.
+- Ícone e splash screen Android personalizados, com fundo escuro.
+
+A release é manual, pelo workflow Android APK Release, que já apresenta versão 1.3.0 e descrição preenchidas. Os testes de navegador e a verificação dos assets antecedem o build.
+
 ## Funcionalidades
 
 ### Extração de inteligência
@@ -47,7 +62,7 @@ Durante a extração, o aplicativo apresenta:
 - Efeitos sonoros e notificações por voz.
 - Opção de interrupção mediante confirmação.
 
-Uma transferência interrompida perde integralmente seu progresso, retornando ao estado inicial.
+A perda de progresso após interrupção é configurável: total (padrão), parcial em pontos percentuais ou preservação integral.
 
 Ao concluir a extração, o terminal permanece bloqueado até que um administrador autorize o encerramento da operação.
 
@@ -92,7 +107,7 @@ Ao atualizar uma instalação anterior sem código personalizado, será necessá
 
 O acesso às configurações e o encerramento de operações são protegidos por autenticação administrativa.
 
-A senha é definida durante a primeira inicialização do aplicativo e armazenada utilizando derivação criptográfica PBKDF2-SHA256, com salt aleatório e 210.000 iterações.
+A senha administrativa numérica de 8 a 32 dígitos é definida na primeira inicialização e armazenada utilizando PBKDF2-SHA256, com salt aleatório e 210.000 iterações. Na atualização de instalações anteriores, a senha antiga é verificada antes da migração para o novo teclado.
 
 Entre os parâmetros administrativos disponíveis estão:
 
@@ -135,7 +150,7 @@ O INTEL utiliza uma identidade audiovisual própria, composta por:
 - Efeitos de comunicação por rádio.
 - Feedback por vibração.
 
-Os arquivos de voz são armazenados localmente e podem ser personalizados mediante substituição dos respectivos arquivos de áudio.
+Os 21 arquivos de voz são armazenados localmente. Bipes eletrônicos servem como alternativa quando a locução está desabilitada ou indisponível. A interface e a abertura nativa utilizam a identidade visual do INTEL.
 
 ### Integração nativa com Android
 
