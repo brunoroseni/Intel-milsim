@@ -6,12 +6,12 @@ on:
       version:
         description: 'Versao (ex.: 1.0.0, sem v)'
         required: true
-        default: '1.0.0'
+        default: '1.0.1'
         type: string
       description:
         description: 'Descricao da release / changelog'
         required: true
-        default: 'Primeira versao do INTEL Tactical Data Terminal.'
+        default: 'Corrige compatibilidade com Android ARM de 32 e 64 bits.'
         type: string
       signing:
         description: 'Tipo de APK (release exige secrets de assinatura)'
@@ -92,7 +92,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-          rustup target add aarch64-linux-android
+          rustup target add aarch64-linux-android armv7-linux-androideabi
 
       - name: Configurar Android SDK e NDK
         shell: bash
@@ -147,13 +147,13 @@ jobs:
           fi
           node scripts/android-prepare.cjs
 
-      - name: Compilar APK ARM64
+      - name: Compilar APK universal ARM32 e ARM64
         working-directory: ${{ steps.source.outputs.dir }}
         run: |
           if [[ "$SIGNING" == debug ]]; then
-            npm run tauri -- android build --ci --debug --apk --target aarch64
+            npm run tauri -- android build --ci --debug --apk --target aarch64 --target armv7
           else
-            npm run tauri -- android build --ci --apk --target aarch64
+            npm run tauri -- android build --ci --apk --target aarch64 --target armv7
           fi
 
       - name: Preparar e verificar APK
@@ -172,7 +172,7 @@ jobs:
             printf 'Esperava um APK; encontrados: %s\n' "${apks[*]}" >&2; exit 1
           fi
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          name="INTEL-v$VERSION-android-arm64-$mode.apk"
+          name="INTEL-v$VERSION-android-universal-$mode.apk"
           out="$GITHUB_WORKSPACE/dist/$name"
           if [[ "$mode" == release ]]; then
             : "${KEYSTORE_BASE64:?Secret ANDROID_KEYSTORE_BASE64 ausente}"
@@ -193,6 +193,8 @@ jobs:
           grep -F "versionName='$VERSION'" "$RUNNER_TEMP/intel-badging.txt"
           grep -F "versionCode='$VERSION_CODE'" "$RUNNER_TEMP/intel-badging.txt"
           grep -F "'arm64-v8a'" "$RUNNER_TEMP/intel-badging.txt"
+          grep -F "'armeabi-v7a'" "$RUNNER_TEMP/intel-badging.txt"
+          python3 -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); names = z.namelist(); assert all(any(n.startswith("lib/" + abi + "/") and n.endswith(".so") for n in names) for abi in ("arm64-v8a", "armeabi-v7a")), "APK sem bibliotecas nativas de ambas as arquiteturas"' "$out"
           cd "$GITHUB_WORKSPACE/dist"
           sha256sum "$name" > SHA256SUMS.txt
 
@@ -202,11 +204,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          name="INTEL-v$VERSION-android-arm64-$SIGNING.apk"
+          name="INTEL-v$VERSION-android-universal-$SIGNING.apk"
           notes="$RUNNER_TEMP/intel-release.md"
           {
             printf '## INTEL v%s\n\n%s\n\n' "$VERSION" "$DESCRIPTION"
-            printf '### Download\n- APK Android ARM64 (Android 7.0 ou superior).\n- Arquivo: `%s`\n- Tipo de compilacao: `%s`\n- SHA-256: consulte `SHA256SUMS.txt`.\n\n' "$name" "$SIGNING"
+            printf '### Download\n- APK universal ARM (armeabi-v7a e arm64-v8a; Android 7.0 ou superior).\n- Arquivo: `%s`\n- Tipo de compilacao: `%s`\n- SHA-256: consulte `SHA256SUMS.txt`.\n\n' "$name" "$SIGNING"
             if [[ "$SIGNING" == debug ]]; then
               printf '**Build de testes:** assinatura de debug temporaria. Atualizacoes podem exigir desinstalacao, apagando os dados locais.\n'
             fi
