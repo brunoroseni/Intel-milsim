@@ -190,7 +190,7 @@ O aplicativo também não incorpora publicidade, telemetria ou mecanismos de ras
 
 ## Estrutura do projeto
 
-O código-fonte base encontra-se em `INTEL-v1.0.0-Tauri2.zip`. Dentro do pacote, os componentes estão organizados da seguinte forma:
+O código-fonte está disponível diretamente na raiz deste repositório, organizado da seguinte forma:
 
 - `web/` — Interface e lógica da aplicação.
 - `web/audio/` — Arquivos de áudio e locuções.
@@ -201,21 +201,17 @@ O código-fonte base encontra-se em `INTEL-v1.0.0-Tauri2.zip`. Dentro do pacote,
 - `scripts/` — Automação de preparação e compilação.
 - `tests/` — Testes automatizados.
 
-No repositório:
-
-- `patches/custom-extraction-code.py` — Atualização do código de extração personalizado, aplicada às fontes base antes da compilação.
 - `.github/workflows/` — Pipeline de integração e distribuição contínua.
+- `docs/BUILD.md` — Guia de compilação e execução local.
 
-Para preparar localmente as fontes atualizadas, extraia o ZIP e execute a partir da raiz do repositório, com Python 3 e Node.js disponíveis:
+Para testar localmente, clone o repositório e, com Node.js instalado, execute na raiz:
 
 ```bash
-python3 patches/custom-extraction-code.py INTEL
-cd INTEL
 npm test
 npm run preview
 ```
 
-A atualização deve ser aplicada uma única vez sobre uma cópia recém-extraída do código-base.
+Consulte o [guia de compilação](docs/BUILD.md) para os requisitos do Android.
 
 ## Download e instalação
 
@@ -239,7 +235,7 @@ O projeto utiliza GitHub Actions para automatizar a geração e publicação de 
 
 A pipeline contempla:
 
-1. Preparação do ambiente de desenvolvimento e aplicação das atualizações de código.
+1. Preparação do ambiente de desenvolvimento.
 2. Configuração do Node.js, Rust, Java, Android SDK e NDK.
 3. Aplicação do versionamento.
 4. Execução dos testes automatizados.

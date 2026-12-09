@@ -1,0 +1,5 @@
+node_modules/
+src-tauri/target/
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/app/build/
+INTEL.html

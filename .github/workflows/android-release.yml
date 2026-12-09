@@ -63,22 +63,11 @@ jobs:
           else
             rc=$?; if [[ "$rc" != 2 ]]; then exit "$rc"; fi
           fi
-          if [[ -f package.json && -f src-tauri/tauri.conf.json ]]; then
-            source_dir="$GITHUB_WORKSPACE"
-          elif [[ -f INTEL/package.json && -f INTEL/src-tauri/tauri.conf.json ]]; then
-            source_dir="$GITHUB_WORKSPACE/INTEL"
-          else
-            archive="$GITHUB_WORKSPACE/INTEL-v1.0.0-Tauri2.zip"
-            [[ -f "$archive" ]] || { echo 'Envie o ZIP original ou o projeto extraido.' >&2; exit 1; }
-            unzip -q "$archive" -d "$RUNNER_TEMP/intel-source"
-            source_dir="$RUNNER_TEMP/intel-source/INTEL"
-          fi
+          source_dir="$GITHUB_WORKSPACE"
+          [[ -f "$source_dir/package.json" && -f "$source_dir/src-tauri/tauri.conf.json" ]]
           [[ -f "$source_dir/scripts/android-prepare.cjs" ]]
           echo "dir=$source_dir" >> "$GITHUB_OUTPUT"
           echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
-
-      - name: Aplicar codigo de extracao personalizado
-        run: python3 "$GITHUB_WORKSPACE/patches/custom-extraction-code.py" "${{ steps.source.outputs.dir }}"
 
       - name: Configurar Node.js
         uses: actions/setup-node@v4
